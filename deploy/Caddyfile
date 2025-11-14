@@ -1,0 +1,14 @@
+# SITE_ADDRESS is ":80" locally (plain HTTP) and the domain in production, where
+# Caddy obtains and renews the TLS certificate on its own.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# The API lives at the root of the backend; /api is this proxy's prefix.
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

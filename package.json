@@ -1,0 +1,43 @@
+{
+  "name": "socnet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SocNet marketplace — Nuxt 4 rewrite",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "gen:api": "openapi-typescript ./openapi.json -o ./app/types/api.d.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
+  },
+  "dependencies": {
+    "@nuxtjs/i18n": "^10.4.1",
+    "@pinia/nuxt": "^1.0.0",
+    "@tailwindcss/vite": "^4.3.2",
+    "@vueuse/core": "^14.3.0",
+    "@vueuse/nuxt": "^14.3.0",
+    "axios": "^1.18.1",
+    "nuxt": "^4.4.8",
+    "pinia": "^4.0.1",
+    "pinia-plugin-persistedstate": "^4.7.1",
+    "tailwindcss": "^4.3.2"
+  },
+  "devDependencies": {
+    "@nuxt/eslint": "^1.16.0",
+    "eslint": "^10.7.0",
+    "msw": "^2.15.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.3.7"
+  },
+  "msw": {
+    "workerDirectory": [
+      "public"
+    ]
+  }
+}

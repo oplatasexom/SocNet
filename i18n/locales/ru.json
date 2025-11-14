@@ -1,0 +1,70 @@
+{
+  "app": {
+    "name": "SocNet",
+    "tagline": "Маркетплейс аккаунтов и каналов"
+  },
+  "common": {
+    "search": "Поиск",
+    "buy": "Купить",
+    "loading": "Загрузка…",
+    "showMore": "Показать ещё",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "send": "Отправить",
+    "back": "Назад"
+  },
+  "theme": {
+    "toLight": "Светлая тема",
+    "toDark": "Тёмная тема"
+  },
+  "nav": {
+    "catalog": "Каталог",
+    "forSellers": "Продавцам",
+    "support": "Поддержка",
+    "login": "Войти",
+    "profile": "Профиль",
+    "settings": "Настройки",
+    "orders": "Заказы",
+    "logout": "Выйти",
+    "cart": "Корзина",
+    "notifications": "Уведомления",
+    "searchPlaceholder": "Поиск товаров и продавцов"
+  },
+  "footer": {
+    "about": "О сервисе",
+    "rules": "Правила",
+    "faq": "FAQ",
+    "instruction": "Инструкция",
+    "contacts": "Контакты",
+    "rights": "Все права защищены"
+  },
+  "auth": {
+    "loginTitle": "Вход",
+    "loginSubtitle": "Войдите в свой аккаунт SocNet",
+    "loginField": "Email или логин",
+    "passwordField": "Пароль",
+    "signIn": "Войти",
+    "noAccount": "Нет аккаунта?",
+    "register": "Регистрация",
+    "forgotPassword": "Забыли пароль?",
+    "registerTitle": "Регистрация",
+    "registerSubtitle": "Создайте аккаунт, чтобы покупать и продавать",
+    "nickname": "Никнейм",
+    "email": "Email",
+    "confirmPassword": "Повторите пароль",
+    "createAccount": "Создать аккаунт",
+    "haveAccount": "Уже есть аккаунт?",
+    "resetTitle": "Сброс пароля",
+    "resetSubtitle": "Введите email — пришлём ссылку для сброса",
+    "resetSubmit": "Отправить ссылку",
+    "resetSent": "Если аккаунт существует, письмо со ссылкой отправлено.",
+    "backToLogin": "Вернуться ко входу",
+    "twoFactorTitle": "Двухфакторная аутентификация",
+    "twoFactorSubtitle": "Введите 6-значный код из приложения-аутентификатора",
+    "code": "Код",
+    "verify": "Подтвердить",
+    "errorGeneric": "Что-то пошло не так. Попробуйте ещё раз.",
+    "passwordMismatch": "Пароли не совпадают",
+    "passwordTooShort": "Минимум 8 символов"
+  }
+}

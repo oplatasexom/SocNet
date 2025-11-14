@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "schemathesis_version": "4.33.4",
+  "schema_location": "E:\\main-projects\\SocNet\\openapi.json",
+  "base_url": "http://localhost:8080/api",
+  "created_at": "2026-11-13T22:08:57.842952+00:00",
+  "tls_verify": true
+}

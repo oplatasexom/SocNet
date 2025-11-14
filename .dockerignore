@@ -1,0 +1,25 @@
+node_modules
+.nuxt
+.output
+.nitro
+.cache
+.git
+.github
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+.DS_Store
+.idea
+.vscode
+# Reference-only vanilla sources — not part of the Nuxt build.
+legacy
+# Plans / scratch
+*.md
+!README.md
+# Separate images / not needed by the Nuxt build.
+backend
+deploy
+docs
+.github

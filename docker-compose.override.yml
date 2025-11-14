@@ -1,0 +1,20 @@
+# Development conveniences, merged automatically by `docker compose up`.
+# Everything binds to 127.0.0.1 only — nothing here is reachable from the network.
+# Production skips this file (`docker compose -f docker-compose.yml up`).
+
+services:
+  web:
+    ports:
+      - '127.0.0.1:3000:3000'
+
+  api:
+    ports:
+      - '127.0.0.1:8000:8000'
+
+  postgres:
+    ports:
+      - '127.0.0.1:5432:5432'
+
+  redis:
+    ports:
+      - '127.0.0.1:6379:6379'

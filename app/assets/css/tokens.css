@@ -1,0 +1,115 @@
+/*
+  Design tokens for SocNet, migrated from the legacy LESS variables
+  (legacy/src/css/main/blocks/wars.less):
+    @black #252729  @white #F8FAFF  @weezer #3ABCFF (accent)
+    @gray #eff2f7   @red #E72734    @light-red #FF3A3A   @green #04BD6C
+
+  Tailwind v4 reads these `@theme` values to generate utilities
+  (bg-canvas, text-ink, border-line, bg-brand, ...). Runtime theming works by
+  overriding the same custom properties under [data-theme='dark'] below — every
+  utility resolves through var(), so the swap is instant and SSR-safe.
+
+  Reverse requested in the brief: light -> canvas #F8FAFF / ink #252729;
+  dark -> canvas #252729 / ink #F8FAFF; brand #3ABCFF stays in both.
+*/
+
+@theme {
+  /* Surfaces & text */
+  --color-canvas: #f8faff;
+  --color-surface: #ffffff;
+  --color-surface-2: #eff2f7;
+  --color-ink: #252729;
+  --color-muted: rgba(37, 39, 41, 0.52);
+  --color-line: rgba(37, 39, 41, 0.12);
+
+  /* Brand / accent */
+  --color-brand: #3abcff;
+  --color-brand-fg: #ffffff;
+
+  /*
+    Inverse pill buttons (the header chrome: Каталог, тема, язык, Для
+    продавцов). They are deliberately the opposite of the page: a dark pill on
+    the light theme, a light pill on the dark one. Icons and labels on them must
+    use --color-inverse-fg, never --color-ink, or they vanish into the pill.
+  */
+  --color-inverse: #252729;
+  --color-inverse-fg: #f8faff;
+  --color-inverse-hover: #313436;
+
+  /* Status */
+  --color-danger: #e72734;
+  --color-danger-alt: #ff3a3a;
+  --color-success: #04bd6c;
+
+  /*
+    Order / listing state palette (fixed by the design, identical in both
+    themes — a status colour must not shift meaning when the theme flips).
+    Consumed through <StatusBadge>; see app/utils/status.ts for the mapping.
+      dispute  Идет спор      delivering Доставляется
+      done     Завершен       delivered  Доставлен
+      neutral  Отменен        refund     Возврат
+  */
+  --color-state-dispute: #ff3a3a;
+  --color-state-done: #22b242;
+  --color-state-neutral: #9e9e9e;
+  --color-state-refund: #3abcff;
+  --color-state-delivering: #ffc700;
+  --color-state-delivered: #ff6600;
+
+  /* Typography & shape */
+  --font-sans: 'Gilroy', 'Manrope', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Roboto, sans-serif;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+}
+
+/*
+  Dark = reversed palette. Overriding the @theme vars re-colors every utility.
+  Selector is `html[data-theme='dark']` (specificity 0,1,1) so it reliably beats
+  Tailwind's `:root` block (0,1,0), which the compiler emits after this file.
+*/
+html[data-theme='dark'] {
+  --color-canvas: #252729;
+  --color-surface: #2f3133;
+  --color-surface-2: #34373a;
+  --color-ink: #f8faff;
+  --color-muted: rgba(248, 250, 255, 0.56);
+  --color-line: rgba(248, 250, 255, 0.14);
+
+  --color-brand: #3abcff;
+  --color-brand-fg: #0b1417;
+
+  /* Flipped: light pill, dark glyphs. */
+  --color-inverse: #f8faff;
+  --color-inverse-fg: #252729;
+  --color-inverse-hover: #e2e6ee;
+
+  --color-danger: #ff3a3a;
+  --color-danger-alt: #e72734;
+  --color-success: #04bd6c;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+  }
+}

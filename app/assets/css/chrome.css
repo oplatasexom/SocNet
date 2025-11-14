@@ -1,0 +1,109 @@
+/*
+  Global "chrome" fixes for classes that were used by the Nuxt rewrite but never
+  actually defined in the migrated CSS. Loaded LAST in nuxt.config so it wins
+  the source-order tie against legacy-main.css (same 0,1,0 specificity).
+
+  - `.nav-btn`: primary submit / "Войти" button. It was referenced everywhere
+    (auth forms + header guest state) but only the base `.btn` applied, whose
+    `margin-right:16px` pushed the button off-centre.
+  - `.auth-inputs`: legacy used `flex-wrap:wrap`, which misaligned the checkbox
+    row and the submit button. Stack the form as a clean column instead.
+  - `.btn-info`: the header pills. Legacy `.btn` hardcodes a black background
+    with white text and never reacts to the theme, so on the dark theme these
+    stayed black-on-black-ish while everything around them inverted. Drive them
+    from the inverse tokens instead.
+  - `.acct .main`: gives the account content column its own scroll — see below.
+*/
+
+/*
+  The account shell is `.page { display:flex; height:100vh; overflow:hidden }`
+  (legacy-profile.css). `.sidebar` already carries `overflow-y:auto`, but `.main`
+  never got the matching rule, so it is a 100vh flex item whose overflow is
+  clipped by `.page` — with no document scroll to fall back on. Anything past the
+  fold was simply unreachable on all 19 account pages: the cart's "Оплатить"
+  button (rendered at y=715 in a 720px viewport) and the delivery controls on
+  /sell/products/new were both invisible for this reason, not their own.
+
+  Scrolling the column (rather than the document) is the legacy design's intent:
+  the sidebar stays put while content scrolls.
+*/
+.acct .main {
+  overflow-y: auto;
+}
+
+.nav-btn {
+  margin: 0;
+}
+
+/*
+  Header pills (Каталог, тема, язык, Для продавцов). The pill is always the
+  opposite of the page: dark on the light theme, light on the dark one.
+*/
+.btn-info {
+  background-color: var(--color-inverse);
+  color: var(--color-inverse-fg);
+}
+.btn-info:hover {
+  background-color: var(--color-inverse-hover);
+  color: var(--color-inverse-fg);
+  border: 1px solid transparent;
+}
+
+/*
+  ── Dark-theme icon glyphs ────────────────────────────────────────────────
+  Monochrome .svg glyphs are <img> files drawn in a fixed colour, so unlike the
+  tokenized CSS they don't follow the theme. Force their colour by the surface
+  they sit on: `brightness(0)` = black, `brightness(0) invert(1)` = white —
+  deterministic no matter how the source file was drawn. Only flat drawn glyphs
+  are listed; coloured icons (category logos, avatars, language flags, payment
+  icons) are never selected.
+
+  On the light "inverse" pills (header pills, the black filter button) the glyph
+  must be dark:
+*/
+html[data-theme='dark'] .btn-info .arrowDown,
+html[data-theme='dark'] .btn-info .cube-img,
+html[data-theme='dark'] .filter .arrowDown {
+  filter: brightness(0);
+}
+
+/*
+  On the dark page / dark fields (header search, the sort dropdown sitting on a
+  surface-2 field, the reviews block) the glyph must be light. This is the set
+  the brief called out: search icons, review stars and the review arrows.
+*/
+html[data-theme='dark'] .search-img,
+html[data-theme='dark'] .filter-img,
+html[data-theme='dark'] .select-button .arrowDown,
+html[data-theme='dark'] .svc-star,
+html[data-theme='dark'] .svc-arrow img {
+  filter: brightness(0) invert(1);
+}
+
+/*
+  Account sidebar glyphs (arrow-left.svg / star.svg / bell.svg / eye.svg) are all
+  drawn in the dark ink (#252729), so on the dark sidebar they disappeared — the
+  "Назад" arrow, the rating stars, the notification bell and the "смотреть отзывы"
+  eye were all lost in the dark theme. Force them white on that dark surface.
+*/
+html[data-theme='dark'] .sidebar .arrow-left,
+html[data-theme='dark'] .sidebar .rating-star,
+html[data-theme='dark'] .sidebar .notification,
+html[data-theme='dark'] .sidebar .see-reviews {
+  filter: brightness(0) invert(1);
+}
+
+.auth-inputs {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.auth-btn {
+  display: flex;
+  justify-content: center;
+}
+
+.auth-btn .nav-btn {
+  width: 100%;
+}

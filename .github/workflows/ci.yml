@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: socnet
+          POSTGRES_PASSWORD: socnet
+          POSTGRES_DB: socnet
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U socnet"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.8'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Type check
+        run: uv run mypy
+
+      - name: Tests
+        run: uv run pytest
+
+      # Property-based run against a live server: schemathesis generates requests
+      # from openapi.json and validates every response against it. Limited to the
+      # operations the backend implements so far (derived from the app itself).
+      - name: Contract fuzzing (schemathesis)
+        run: |
+          uv run alembic upgrade head
+          uv run python -m socnet.seeds
+          uv run uvicorn socnet.main:app --port 8000 &
+          timeout 30 sh -c 'until curl -fs http://127.0.0.1:8000/health/ready > /dev/null; do sleep 1; done'
+          uv run python scripts/contract_fuzz.py http://127.0.0.1:8000
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # `npm install`, not `npm ci`: the lock file is generated on Windows and trips
+      # npm's optional-dependency bug (npm/cli#4828) on Linux — same reason as in
+      # the Dockerfile.
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generated API types are up to date
+        run: |
+          npm run gen:api
+          git diff --exit-code -- app/types/api.d.ts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck

@@ -1,0 +1,70 @@
+{
+  "app": {
+    "name": "SocNet",
+    "tagline": "Marketplace for accounts and channels"
+  },
+  "common": {
+    "search": "Search",
+    "buy": "Buy",
+    "loading": "Loading…",
+    "showMore": "Show more",
+    "cancel": "Cancel",
+    "save": "Save",
+    "send": "Send",
+    "back": "Back"
+  },
+  "theme": {
+    "toLight": "Light theme",
+    "toDark": "Dark theme"
+  },
+  "nav": {
+    "catalog": "Catalog",
+    "forSellers": "For sellers",
+    "support": "Support",
+    "login": "Sign in",
+    "profile": "Profile",
+    "settings": "Settings",
+    "orders": "Orders",
+    "logout": "Sign out",
+    "cart": "Cart",
+    "notifications": "Notifications",
+    "searchPlaceholder": "Search products and sellers"
+  },
+  "footer": {
+    "about": "About",
+    "rules": "Rules",
+    "faq": "FAQ",
+    "instruction": "Guide",
+    "contacts": "Contacts",
+    "rights": "All rights reserved"
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "Log in to your SocNet account",
+    "loginField": "Email or username",
+    "passwordField": "Password",
+    "signIn": "Sign in",
+    "noAccount": "No account?",
+    "register": "Sign up",
+    "forgotPassword": "Forgot password?",
+    "registerTitle": "Sign up",
+    "registerSubtitle": "Create an account to buy and sell",
+    "nickname": "Nickname",
+    "email": "Email",
+    "confirmPassword": "Confirm password",
+    "createAccount": "Create account",
+    "haveAccount": "Already have an account?",
+    "resetTitle": "Reset password",
+    "resetSubtitle": "Enter your email and we'll send a reset link",
+    "resetSubmit": "Send link",
+    "resetSent": "If the account exists, a reset email has been sent.",
+    "backToLogin": "Back to sign in",
+    "twoFactorTitle": "Two-factor authentication",
+    "twoFactorSubtitle": "Enter the 6-digit code from your authenticator app",
+    "code": "Code",
+    "verify": "Verify",
+    "errorGeneric": "Something went wrong. Please try again.",
+    "passwordMismatch": "Passwords do not match",
+    "passwordTooShort": "At least 8 characters"
+  }
+}

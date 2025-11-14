@@ -1,0 +1,1741 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SocNet API",
+    "version": "0.1.0-draft",
+    "description": "Draft contract for the SocNet marketplace, authored frontend-first. The backend developer aligns their implementation to this spec; the frontend regenerates app/types/api.d.ts from it via `npm run gen:api`. Phase 1 covers buyer-facing features; Phase 2 adds the seller cabinet (/seller/**): product + stock management, order fulfilment, paid promotions, payouts and API keys."
+  },
+  "servers": [{ "url": "/api", "description": "Nitro proxy to the backend" }],
+  "tags": [
+    { "name": "auth" },
+    { "name": "catalog" },
+    { "name": "sellers" },
+    { "name": "cart" },
+    { "name": "orders" },
+    { "name": "chat" },
+    { "name": "notifications" },
+    { "name": "account" },
+    { "name": "seller", "description": "Seller cabinet. Every operation is scoped to the authenticated seller and returns 403 for other roles." },
+    { "name": "admin", "description": "Administration panel. Every operation requires the admin role and returns 403 for other roles: product moderation, seller management (warnings, blocks, balance/rating edits) and the client support inbox." }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "login",
+        "summary": "Authenticate with email/login and password",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } } },
+        "responses": {
+          "200": { "description": "Logged in, or 2FA challenge required", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResult" } } } },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "register",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } } },
+        "responses": {
+          "201": { "description": "Account created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
+          "409": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/auth/2fa/verify": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "verifyTwoFactor",
+        "summary": "Complete a 2FA challenge started by /auth/login",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TwoFactorRequest" } } } },
+        "responses": {
+          "200": { "description": "Verified", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "refreshToken",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["refreshToken"], "properties": { "refreshToken": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "New tokens", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthTokens" } } } },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": { "tags": ["auth"], "operationId": "logout", "security": [{ "bearerAuth": [] }], "responses": { "204": { "description": "Logged out" } } }
+    },
+    "/auth/password/reset-request": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "requestPasswordReset",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } } } } } },
+        "responses": { "202": { "description": "Reset email queued if the account exists" } }
+      }
+    },
+    "/auth/password/reset-confirm": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "confirmPasswordReset",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["token", "password"], "properties": { "token": { "type": "string" }, "password": { "type": "string", "minLength": 8 } } } } } },
+        "responses": { "204": { "description": "Password changed" }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["auth"],
+        "operationId": "getCurrentUser",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Current user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } }, "401": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/categories": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "listCategories",
+        "responses": { "200": { "description": "Category tree", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } } } } } }
+      }
+    },
+    "/catalog": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "listProducts",
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "minPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "inStock", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "sort", "in": "query", "schema": { "$ref": "#/components/schemas/ProductSort" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Paginated products", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductPage" } } } } }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "search",
+        "summary": "Unified search across products and sellers",
+        "parameters": [
+          { "name": "q", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "minPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "sort", "in": "query", "schema": { "$ref": "#/components/schemas/ProductSort" } }
+        ],
+        "responses": { "200": { "description": "Mixed results", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SearchResults" } } } } }
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "getProduct",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Product detail", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/favorites": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "listFavorites",
+        "summary": "Products the current user favorited",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Favorited products",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ProductListItem" } } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["catalog"],
+        "operationId": "addFavorite",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["productId"], "properties": { "productId": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Updated favorite ids", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FavoriteIds" } } } }
+        }
+      }
+    },
+    "/favorites/{productId}": {
+      "delete": {
+        "tags": ["catalog"],
+        "operationId": "removeFavorite",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "productId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Updated favorite ids", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FavoriteIds" } } } }
+        }
+      }
+    },
+    "/favorites/ids": {
+      "get": {
+        "tags": ["catalog"],
+        "operationId": "listFavoriteIds",
+        "summary": "Just the ids, for quick lookup on catalog pages",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Favorite product ids", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FavoriteIds" } } } }
+        }
+      }
+    },
+    "/sellers/{id}": {
+      "get": {
+        "tags": ["sellers"],
+        "operationId": "getSellerProfile",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Public seller profile", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SellerProfile" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/sellers/{id}/products": {
+      "get": {
+        "tags": ["sellers"],
+        "operationId": "listSellerPublicProducts",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } }
+        ],
+        "responses": { "200": { "description": "Seller catalog", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductPage" } } } } }
+      }
+    },
+    "/sellers/{id}/reviews": {
+      "get": {
+        "tags": ["sellers"],
+        "operationId": "listSellerReviews",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } }
+        ],
+        "responses": { "200": { "description": "Reviews", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewPage" } } } } }
+      },
+      "post": {
+        "tags": ["sellers"],
+        "operationId": "createSellerReview",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewInput" } } } },
+        "responses": { "201": { "description": "Review created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Review" } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/cart": {
+      "get": { "tags": ["cart"], "operationId": "getCart", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Cart", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cart" } } } } } }
+    },
+    "/cart/items": {
+      "post": {
+        "tags": ["cart"],
+        "operationId": "addCartItem",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AddCartItem" } } } },
+        "responses": { "200": { "description": "Updated cart", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cart" } } } } }
+      }
+    },
+    "/cart/items/{itemId}": {
+      "patch": {
+        "tags": ["cart"],
+        "operationId": "updateCartItem",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "itemId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "quantity": { "type": "integer", "minimum": 1 } } } } } },
+        "responses": { "200": { "description": "Updated cart", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cart" } } } } }
+      },
+      "delete": {
+        "tags": ["cart"],
+        "operationId": "removeCartItem",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "itemId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Updated cart", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cart" } } } } }
+      }
+    },
+    "/promo/validate": {
+      "post": {
+        "tags": ["cart"],
+        "operationId": "validatePromo",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Promo evaluation", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PromoValidation" } } } } }
+      }
+    },
+    "/orders": {
+      "get": { "tags": ["orders"], "operationId": "listOrders", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Orders", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } } } } } } },
+      "post": {
+        "tags": ["orders"],
+        "operationId": "checkout",
+        "summary": "Place an order (fake purchase in Phase 1)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CheckoutRequest" } } } },
+        "responses": { "201": { "description": "Order created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } } }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "tags": ["orders"],
+        "operationId": "getOrder",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/orders/{id}/confirm": {
+      "post": {
+        "tags": ["orders"],
+        "operationId": "confirmOrder",
+        "summary": "Buyer confirms receipt: completes the order and releases the seller's held funds",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Completed order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/orders/{id}/dispute": {
+      "post": {
+        "tags": ["orders"],
+        "operationId": "disputeOrder",
+        "summary": "Buyer opens a dispute; funds stay held until the seller refunds or the dispute is resolved",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DisputeOrderRequest" } } } },
+        "responses": { "200": { "description": "Disputed order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/chats": {
+      "get": { "tags": ["chat"], "operationId": "listChats", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Chat threads", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ChatSummary" } } } } } } }
+    },
+    "/chats/{id}/messages": {
+      "get": {
+        "tags": ["chat"],
+        "operationId": "listChatMessages",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "after", "in": "query", "schema": { "type": "string" }, "description": "Return messages after this id (polling cursor)" }
+        ],
+        "responses": { "200": { "description": "Messages", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ChatMessage" } } } } } }
+      },
+      "post": {
+        "tags": ["chat"],
+        "operationId": "sendChatMessage",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendMessage" } } } },
+        "responses": { "201": { "description": "Message sent", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatMessage" } } } } }
+      }
+    },
+    "/support/chat/messages": {
+      "get": {
+        "tags": ["chat"],
+        "operationId": "listSupportMessages",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "after", "in": "query", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Support messages", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ChatMessage" } } } } } }
+      },
+      "post": {
+        "tags": ["chat"],
+        "operationId": "sendSupportMessage",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SendMessage" } } } },
+        "responses": { "201": { "description": "Message sent", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatMessage" } } } } }
+      }
+    },
+    "/support/review": {
+      "post": {
+        "tags": ["chat"],
+        "operationId": "createServiceReview",
+        "summary": "Leave a review about the service (from the support chat)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReviewInput" } } } },
+        "responses": { "201": { "description": "Service review created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Review" } } } } }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "tags": ["chat"],
+        "operationId": "uploadFile",
+        "summary": "Upload an image (chat attachments, avatars)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } } } } } },
+        "responses": { "201": { "description": "Uploaded", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Upload" } } } } }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": ["notifications"],
+        "operationId": "listNotifications",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Notifications", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Notification" } } } } } }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "tags": ["notifications"],
+        "operationId": "markNotificationRead",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Marked read" } }
+      }
+    },
+    "/me": {
+      "patch": {
+        "tags": ["account"],
+        "operationId": "updateProfile",
+        "summary": "Change nickname / avatar / email",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateProfile" } } } },
+        "responses": { "200": { "description": "Updated user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } } }
+      }
+    },
+    "/me/password": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "changePassword",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["currentPassword", "newPassword"], "properties": { "currentPassword": { "type": "string" }, "newPassword": { "type": "string", "minLength": 8 } } } } } },
+        "responses": { "204": { "description": "Password changed" }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/me/2fa": {
+      "get": {
+        "tags": ["account"],
+        "operationId": "getTwoFactorSetup",
+        "summary": "Get QR/secret to enable 2FA",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "2FA setup payload", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TwoFactorSetup" } } } } }
+      },
+      "post": {
+        "tags": ["account"],
+        "operationId": "enableTwoFactor",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TwoFactorRequest" } } } },
+        "responses": { "204": { "description": "2FA enabled" }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/me/transactions": {
+      "get": {
+        "tags": ["account"],
+        "operationId": "listTransactions",
+        "summary": "Balance transaction history",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Transactions, newest first", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Transaction" } } } } } }
+      }
+    },
+    "/me/balance/topup": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "topUpBalance",
+        "summary": "Add funds to the balance (mock payment in Phase 1)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["amount"], "properties": { "amount": { "type": "number", "minimum": 1 }, "method": { "type": "string", "enum": ["card", "crypto"] } } } } } },
+        "responses": { "200": { "description": "Updated user with new balance", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/me/balance/promo": {
+      "post": {
+        "tags": ["account"],
+        "operationId": "redeemBalancePromo",
+        "summary": "Redeem a promo code that credits the balance",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Redemption result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BalancePromoResult" } } } } }
+      }
+    },
+    "/seller/categories": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listSellerCategories",
+        "summary": "The seller's own product tree: categories with subcategory children, each carrying that seller's product count",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Categories with children and productCount scoped to this seller", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/products": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listSellerProducts",
+        "summary": "The seller's listings, including on_moderation / blocked ones the storefront hides",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "subcategory", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/ProductStatus" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Seller products", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductPage" } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "createSellerProduct",
+        "summary": "Create a listing ('Отправить на модерацию'); it starts in on_moderation",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SellerProductInput" } } } },
+        "responses": { "201": { "description": "Created listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "400": { "$ref": "#/components/responses/Error" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/products/bulk-delete": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "bulkDeleteSellerProducts",
+        "summary": "Delete the checked listings ('Вы уверены, что хотите удалить выбранный(е) товар(ы)?')",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["ids"], "properties": { "ids": { "type": "array", "items": { "type": "string" } } } } } } },
+        "responses": { "204": { "description": "Deleted" }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/products/{id}": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "getSellerProduct",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "patch": {
+        "tags": ["seller"],
+        "operationId": "updateSellerProduct",
+        "summary": "Inline edit from the product modal (per-field pencils)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SellerProductInput" } } } },
+        "responses": { "200": { "description": "Updated listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["seller"],
+        "operationId": "deleteSellerProduct",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Deleted" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/products/{id}/stock": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listStock",
+        "summary": "Uploaded goods for a listing ('Выгрузить товар' modal: Строки | Файлы)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "schema": { "$ref": "#/components/schemas/StockItemType" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 50 } }
+        ],
+        "responses": { "200": { "description": "Stock", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockPage" } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "uploadStock",
+        "summary": "Upload goods ('Загрузить товар' modal, three modes)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockUploadRequest" } } } },
+        "responses": { "201": { "description": "Stock after upload", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockPage" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["seller"],
+        "operationId": "deleteStock",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["ids"], "properties": { "ids": { "type": "array", "items": { "type": "string" } } } } } } },
+        "responses": { "200": { "description": "Stock after deletion", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockPage" } } } } }
+      }
+    },
+    "/seller/products/{id}/stock/export": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "exportStock",
+        "summary": "Download goods, optionally removing them from the shop",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockExportRequest" } } } },
+        "responses": { "200": { "description": "Exported goods", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StockExportResult" } } } } }
+      }
+    },
+    "/seller/orders": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listSellerOrders",
+        "summary": "Orders placed with this seller ('Активные' / 'Завершенные' sub-pages)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "scope", "in": "query", "description": "active = delivering/delivered/disputed; completed = completed/cancelled/refunded", "schema": { "type": "string", "enum": ["active", "completed"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Seller orders, newest first", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/orders/{id}": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "getSellerOrder",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/orders/{id}/deliver": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "deliverOrder",
+        "summary": "'Доставить заказ': hand the goods over, start the warranty, notify the buyer",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeliverOrderRequest" } } } },
+        "responses": { "200": { "description": "Delivered order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/orders/{id}/cancel": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "cancelSellerOrder",
+        "summary": "'Отмена заказа' with a reason; the buyer is refunded in full",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CancelOrderRequest" } } } },
+        "responses": { "200": { "description": "Cancelled order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/orders/{id}/refund": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "refundOrder",
+        "summary": "'Возврат средств покупателю' — full or partial; moves the order to refunded",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RefundOrderRequest" } } } },
+        "responses": { "200": { "description": "Refunded order", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/orders/{id}/log": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "getSellerOrderLog",
+        "summary": "'История действий продавца' for one order",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Action log, newest first", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/SellerActionLogEntry" } } } } } }
+      }
+    },
+    "/seller/promotions/offers": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listPromotionOffers",
+        "summary": "The paid-features store ('Платные возможности')",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Offers", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PromotionOffer" } } } } } }
+      }
+    },
+    "/seller/promotions": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listActivePromotions",
+        "summary": "Active privileges ('Активные' sub-page; only rendered when at least one exists)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Active promotions", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ActivePromotion" } } } } } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "purchasePromotion",
+        "summary": "Buy a paid feature for one listing; charged to the seller's balance",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PurchasePromotionRequest" } } } },
+        "responses": { "201": { "description": "Purchased promotion", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivePromotion" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/promotions/{id}/extend": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "extendPromotion",
+        "summary": "Extend an active privilege by 7 / 14 / 30 days",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtendPromotionRequest" } } } },
+        "responses": { "200": { "description": "Extended promotion", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActivePromotion" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/payout-methods": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listPayoutMethods",
+        "summary": "Payment requisites ('Платежные реквизиты')",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Payout methods", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PayoutMethod" } } } } } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "createPayoutMethod",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayoutMethodInput" } } } },
+        "responses": { "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayoutMethod" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/payout-methods/{id}": {
+      "patch": {
+        "tags": ["seller"],
+        "operationId": "updatePayoutMethod",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayoutMethodInput" } } } },
+        "responses": { "200": { "description": "Updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayoutMethod" } } } } }
+      },
+      "delete": {
+        "tags": ["seller"],
+        "operationId": "deletePayoutMethod",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Deleted" } }
+      }
+    },
+    "/seller/payouts": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listPayouts",
+        "summary": "Withdrawal history table",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Payout requests, newest first", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PayoutRequest" } } } } } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "createPayout",
+        "summary": "Request a withdrawal to a saved requisite",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatePayoutRequest" } } } },
+        "responses": { "201": { "description": "Created request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayoutRequest" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/payouts/{id}/cancel": {
+      "post": {
+        "tags": ["seller"],
+        "operationId": "cancelPayout",
+        "summary": "Withdraw a pending request (the '✕' on processing rows)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Cancelled" }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/seller/api-keys": {
+      "get": {
+        "tags": ["seller"],
+        "operationId": "listApiKeys",
+        "summary": "'Работа с API'",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "API keys", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKey" } } } } } }
+      },
+      "post": {
+        "tags": ["seller"],
+        "operationId": "createApiKey",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateApiKeyRequest" } } } },
+        "responses": { "201": { "description": "Created key (token shown once, unmasked)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKey" } } } } }
+      }
+    },
+    "/seller/api-keys/{id}": {
+      "delete": {
+        "tags": ["seller"],
+        "operationId": "revokeApiKey",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "204": { "description": "Revoked" } }
+      }
+    },
+    "/admin/chats": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "listAdminChats",
+        "summary": "Client support inbox ('Диалоги с клиентами'): every support thread opened by a buyer or seller, across all users",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Filter by client name or order number" }],
+        "responses": { "200": { "description": "Support threads", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ChatSummary" } } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/moderation": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "listModeration",
+        "summary": "Product moderation queue ('Заявки на модерацию товара'): every listing awaiting a decision, newest first",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Moderation queue", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminModerationPage" } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/moderation/{id}": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "getModerationItem",
+        "summary": "Full listing under review, for the moderation modal",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "patch": {
+        "tags": ["admin"],
+        "operationId": "editModerationItem",
+        "summary": "Fix a listing before approving it (wrong category, description, price, …). Same body as the seller form.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SellerProductInput" } } } },
+        "responses": { "200": { "description": "Updated listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "400": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/moderation/{id}/approve": {
+      "post": {
+        "tags": ["admin"],
+        "operationId": "approveModeration",
+        "summary": "Approve a listing ('Одобрить'): it is published to the catalog and the seller is notified",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Published listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/moderation/{id}/reject": {
+      "post": {
+        "tags": ["admin"],
+        "operationId": "rejectModeration",
+        "summary": "Reject a listing ('Отклонить'): a reason is required and shown to the seller",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReasonRequest" } } } },
+        "responses": { "200": { "description": "Rejected listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "400": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/sellers": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "listAdminSellers",
+        "summary": "All sellers ('Список продавцов'), searchable by name",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "q", "in": "query", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Sellers", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/AdminSellerListItem" } } } } }, "403": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/sellers/{id}": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "getAdminSeller",
+        "summary": "Seller admin card (balance, hold, paid privilege, withdrawal hold, rating)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Seller", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSellerDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "patch": {
+        "tags": ["admin"],
+        "operationId": "updateAdminSeller",
+        "summary": "Inline edits from the seller card (balance, privilege, withdrawal hold, rating)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSellerUpdate" } } } },
+        "responses": { "200": { "description": "Updated seller", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSellerDetail" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/sellers/{id}/warn": {
+      "post": {
+        "tags": ["admin"],
+        "operationId": "warnSeller",
+        "summary": "Issue a warning ('Выдать предупреждение'): a reason and a period are required; the seller is notified",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModerateUserRequest" } } } },
+        "responses": { "200": { "description": "Seller after the warning", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSellerDetail" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/sellers/{id}/block": {
+      "post": {
+        "tags": ["admin"],
+        "operationId": "blockSeller",
+        "summary": "Block a seller ('Заблокировать'): a reason and a period are required; the account can no longer log in",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModerateUserRequest" } } } },
+        "responses": { "200": { "description": "Seller after the block", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminSellerDetail" } } } }, "400": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/sellers/{id}/products": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "listAdminSellerProducts",
+        "summary": "A seller's catalog as the admin sees it — every status, not just the public ones",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Seller products", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductPage" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/admin/products/{id}": {
+      "get": {
+        "tags": ["admin"],
+        "operationId": "adminGetProduct",
+        "summary": "Any listing in full, for the admin product modal opened from a seller's catalog",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "patch": {
+        "tags": ["admin"],
+        "operationId": "adminUpdateProduct",
+        "summary": "Edit any listing from the admin product modal (same body as the seller form)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SellerProductInput" } } } },
+        "responses": { "200": { "description": "Updated listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProductDetail" } } } }, "400": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" } }
+      },
+      "delete": {
+        "tags": ["admin"],
+        "operationId": "adminDeleteProduct",
+        "summary": "Remove a listing ('Удаление товара'): a reason is required and the seller is notified",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReasonRequest" } } } },
+        "responses": { "204": { "description": "Deleted" }, "400": { "$ref": "#/components/responses/Error" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "responses": {
+      "Error": { "description": "Error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } }
+    },
+    "schemas": {
+      "ApiError": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": { "type": "string" },
+          "code": { "type": "string" },
+          "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      },
+      "Role": { "type": "string", "enum": ["buyer", "seller", "admin"] },
+      "Money": {
+        "type": "object",
+        "required": ["amount", "currency"],
+        "properties": { "amount": { "type": "number" }, "currency": { "type": "string", "default": "USD" } }
+      },
+      "User": {
+        "type": "object",
+        "required": ["id", "nickname", "email", "role"],
+        "properties": {
+          "id": { "type": "string" },
+          "nickname": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "$ref": "#/components/schemas/Role" },
+          "avatarUrl": { "type": "string" },
+          "rating": { "type": "number" },
+          "balance": { "$ref": "#/components/schemas/Money" },
+          "hold": { "$ref": "#/components/schemas/Money", "description": "Sellers only: funds from paid-but-undelivered orders. Released to `balance` when the order completes, returned to the buyer when it is cancelled or refunded." },
+          "warnings": { "$ref": "#/components/schemas/Warnings" },
+          "twoFactorEnabled": { "type": "boolean", "default": false },
+          "blocked": { "type": "boolean", "description": "Set by an admin block (absent/false otherwise). A blocked account cannot log in." },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Warnings": {
+        "type": "object",
+        "required": ["count"],
+        "properties": {
+          "count": { "type": "integer" },
+          "expiresAt": { "type": "string", "format": "date-time", "description": "When the warnings lapse; the UI renders the remaining days." }
+        }
+      },
+      "AuthTokens": {
+        "type": "object",
+        "required": ["accessToken", "refreshToken"],
+        "properties": {
+          "accessToken": { "type": "string" },
+          "refreshToken": { "type": "string" },
+          "expiresIn": { "type": "integer", "description": "Access token TTL in seconds" }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": ["user", "tokens"],
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "tokens": { "$ref": "#/components/schemas/AuthTokens" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["login", "password"],
+        "properties": {
+          "login": { "type": "string", "description": "Email or username" },
+          "password": { "type": "string" }
+        }
+      },
+      "LoginResult": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/Session" },
+          { "$ref": "#/components/schemas/TwoFactorChallenge" }
+        ]
+      },
+      "TwoFactorChallenge": {
+        "type": "object",
+        "required": ["twoFactorRequired", "challengeId"],
+        "properties": {
+          "twoFactorRequired": { "type": "boolean", "const": true },
+          "challengeId": { "type": "string" }
+        }
+      },
+      "TwoFactorRequest": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "challengeId": { "type": "string" },
+          "code": { "type": "string", "description": "6-digit TOTP code" }
+        }
+      },
+      "TwoFactorSetup": {
+        "type": "object",
+        "required": ["secret", "otpauthUrl"],
+        "properties": {
+          "secret": { "type": "string" },
+          "otpauthUrl": { "type": "string", "description": "otpauth:// URL for QR rendering" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["nickname", "email", "password"],
+        "properties": {
+          "nickname": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 8 },
+          "role": { "$ref": "#/components/schemas/Role" }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": ["id", "slug", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "iconUrl": { "type": "string" },
+          "productCount": { "type": "integer" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/Category" } },
+          "rules": { "$ref": "#/components/schemas/CategoryRules" }
+        }
+      },
+      "CategoryRules": {
+        "type": "object",
+        "description": "Per-category listing limits the seller form validates against and renders as hints.",
+        "properties": {
+          "minWarrantyHours": { "type": "integer", "description": "e.g. 12 — 'Минимальное время гарантии на данный товар: 12 час.'" },
+          "maxDeliveryHours": { "type": "integer", "description": "e.g. 12 — 'Максимальное время выдачи данного товара: 12 час.'" },
+          "minQuantity": { "type": "integer", "description": "e.g. 1 — 'Минимальное кол-во товара для продажи: 1 шт.'" },
+          "commissionPercent": { "type": "number", "description": "Store commission withheld from the shop price, e.g. 24" }
+        }
+      },
+      "ProductSort": { "type": "string", "enum": ["relevance", "price_asc", "price_desc", "newest", "rating"] },
+      "ProductStatus": {
+        "type": "string",
+        "description": "in_stock 'Активен' | out_of_stock 'Закончился товар' | on_moderation 'На модерации' | blocked 'Заблокирован' | hidden (seller-hidden). Only in_stock / out_of_stock are publicly listable.",
+        "enum": ["in_stock", "out_of_stock", "on_moderation", "blocked", "hidden"]
+      },
+      "DeliveryMode": {
+        "type": "string",
+        "description": "auto 'Автоматический' — handed over instantly from uploaded stock. manual 'Ручная выдача' — the seller delivers by hand within deliveryTimeHours.",
+        "enum": ["auto", "manual"]
+      },
+      "ProductListItem": {
+        "type": "object",
+        "required": ["id", "title", "price", "sellerId", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "iconUrl": { "type": "string" },
+          "category": { "type": "string" },
+          "subcategory": { "type": "string" },
+          "sellerId": { "type": "string" },
+          "sellerName": { "type": "string" },
+          "stock": { "type": "integer" },
+          "soldCount": { "type": "integer" },
+          "status": { "$ref": "#/components/schemas/ProductStatus" },
+          "deliveryMode": { "$ref": "#/components/schemas/DeliveryMode" },
+          "promotions": { "type": "array", "description": "Active paid promotions; the storefront highlights and ranks by these.", "items": { "$ref": "#/components/schemas/PromotionKind" } }
+        }
+      },
+      "ProductDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ProductListItem" },
+          {
+            "type": "object",
+            "properties": {
+              "format": { "type": "string", "description": "Delivery format, e.g. Login:Pass:Email" },
+              "seller": { "$ref": "#/components/schemas/SellerSummary" },
+              "gallery": { "type": "array", "items": { "type": "string" } },
+              "minOrder": { "type": "integer", "description": "Minimum purchasable quantity, e.g. 12" },
+              "defectRate": { "type": "number", "description": "Percentage of defective items, e.g. 1" },
+              "deliveryMethod": { "type": "string", "description": "Display label, e.g. 'Ручная выдача' | 'Автовыдача'. Derived from deliveryMode." },
+              "deliveryMode": { "$ref": "#/components/schemas/DeliveryMode" },
+              "warranty": { "type": "string", "description": "Display label, e.g. '24 часа'. Derived from warrantyHours." },
+              "warrantyHours": { "type": "integer", "description": "Canonical post-purchase warranty window in hours. The form renders it as days when divisible by 24." },
+              "deliveryTime": { "type": "string", "description": "Display label, e.g. '3 часа'. Derived from deliveryTimeHours." },
+              "deliveryTimeHours": { "type": "integer", "description": "Canonical promised delivery window in hours (manual delivery only)." },
+              "sellerPrice": { "$ref": "#/components/schemas/Money", "description": "What the seller receives per unit ('Ваша цена'). `price` is the shop price the buyer pays: price = sellerPrice / (1 - commissionPercent/100)." },
+              "commissionPercent": { "type": "number", "description": "Store commission withheld from the shop price, e.g. 24" }
+            }
+          }
+        ]
+      },
+      "ProductPage": {
+        "type": "object",
+        "required": ["items", "pagination"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ProductListItem" } },
+          "pagination": { "$ref": "#/components/schemas/Pagination" }
+        }
+      },
+      "SellerSummary": {
+        "type": "object",
+        "required": ["id", "nickname", "rating"],
+        "properties": {
+          "id": { "type": "string" },
+          "nickname": { "type": "string" },
+          "avatarUrl": { "type": "string" },
+          "rating": { "type": "number" },
+          "online": { "type": "boolean" },
+          "salesCount": { "type": "integer" }
+        }
+      },
+      "SellerProfile": {
+        "allOf": [
+          { "$ref": "#/components/schemas/SellerSummary" },
+          {
+            "type": "object",
+            "properties": {
+              "avgDeliveryTime": { "type": "string", "description": "e.g. '12 часов'" },
+              "workingHours": { "type": "string", "description": "e.g. '10:00-22:00 (GMT +3)'" },
+              "reviewCount": { "type": "integer" },
+              "lastSeenAt": { "type": "string", "format": "date-time" }
+            }
+          }
+        ]
+      },
+      "SearchResults": {
+        "type": "object",
+        "required": ["products", "sellers"],
+        "properties": {
+          "query": { "type": "string" },
+          "products": { "type": "array", "items": { "$ref": "#/components/schemas/ProductListItem" } },
+          "sellers": { "type": "array", "items": { "$ref": "#/components/schemas/SellerSummary" } }
+        }
+      },
+      "Review": {
+        "type": "object",
+        "required": ["id", "author", "rating", "text", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "author": { "$ref": "#/components/schemas/SellerSummary" },
+          "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "text": { "type": "string" },
+          "productId": { "type": "string" },
+          "productTitle": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ReviewInput": {
+        "type": "object",
+        "required": ["rating", "text"],
+        "properties": {
+          "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "text": { "type": "string" },
+          "orderId": { "type": "string" },
+          "productId": { "type": "string" }
+        }
+      },
+      "ReviewPage": {
+        "type": "object",
+        "required": ["items", "pagination"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Review" } },
+          "pagination": { "$ref": "#/components/schemas/Pagination" }
+        }
+      },
+      "CartItem": {
+        "type": "object",
+        "required": ["id", "product", "quantity", "lineTotal"],
+        "properties": {
+          "id": { "type": "string" },
+          "product": { "$ref": "#/components/schemas/ProductListItem" },
+          "quantity": { "type": "integer", "minimum": 1 },
+          "lineTotal": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "Cart": {
+        "type": "object",
+        "required": ["items", "subtotal", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CartItem" } },
+          "subtotal": { "$ref": "#/components/schemas/Money" },
+          "discount": { "$ref": "#/components/schemas/Money" },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "promo": { "$ref": "#/components/schemas/PromoValidation" }
+        }
+      },
+      "AddCartItem": {
+        "type": "object",
+        "required": ["productId", "quantity"],
+        "properties": {
+          "productId": { "type": "string" },
+          "quantity": { "type": "integer", "minimum": 1, "default": 1 }
+        }
+      },
+      "PromoValidation": {
+        "type": "object",
+        "required": ["code", "valid"],
+        "properties": {
+          "code": { "type": "string" },
+          "valid": { "type": "boolean" },
+          "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+          "discountValue": { "type": "number" },
+          "message": { "type": "string" }
+        }
+      },
+      "OrderStatus": {
+        "type": "string",
+        "description": "Lifecycle: created -> paid -> (auto) delivered | (manual) delivering -> delivered -> completed. Terminal: cancelled, refunded. UI labels/colors: delivering 'Доставляется' #FFC700, delivered 'Доставлен' #FF6600, completed 'Завершен' #22B242, disputed 'Идет спор' #FF3A3A, refunded 'Возврат' #3ABCFF, cancelled 'Отменен' #9E9E9E.",
+        "enum": ["created", "paid", "delivering", "delivered", "disputed", "refunded", "completed", "cancelled"]
+      },
+      "WarrantyStatus": {
+        "type": "string",
+        "description": "not_started 'Не началась' | active 'Действует' | expired 'Истекла'",
+        "enum": ["not_started", "active", "expired"]
+      },
+      "BuyerSummary": {
+        "type": "object",
+        "required": ["id", "nickname"],
+        "properties": {
+          "id": { "type": "string" },
+          "nickname": { "type": "string" },
+          "avatarUrl": { "type": "string" },
+          "rating": { "type": "number" },
+          "online": { "type": "boolean" }
+        }
+      },
+      "DeliveredFile": {
+        "type": "object",
+        "required": ["id", "name", "warrantyStatus"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "description": "e.g. 'Архив.rar'" },
+          "url": { "type": "string" },
+          "sizeBytes": { "type": "integer" },
+          "warrantyStatus": { "$ref": "#/components/schemas/WarrantyStatus" },
+          "warrantyStartsAt": { "type": "string", "format": "date-time" },
+          "warrantyEndsAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "OrderRefund": {
+        "type": "object",
+        "required": ["amount", "at"],
+        "properties": {
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "full": { "type": "boolean", "description": "True when the whole order total was returned." },
+          "at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SellerActionLogEntry": {
+        "type": "object",
+        "required": ["id", "action", "at"],
+        "properties": {
+          "id": { "type": "string" },
+          "action": { "type": "string", "description": "Human-readable action, e.g. 'Заказ доставлен (3123 шт.)'" },
+          "at": { "type": "string", "format": "date-time" },
+          "note": { "type": "string" }
+        }
+      },
+      "OrderItem": {
+        "type": "object",
+        "required": ["productId", "title", "quantity", "price"],
+        "properties": {
+          "productId": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "iconUrl": { "type": "string" },
+          "category": { "type": "string", "description": "Category label shown as a chip on the order card, e.g. 'Vkontakte'" },
+          "subcategory": { "type": "string", "description": "Subcategory chip, e.g. 'Сообщества'" },
+          "quantity": { "type": "integer" },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "deliveredPayload": { "type": "string", "description": "The purchased account data, delivered via chat/order" }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "required": ["id", "status", "items", "total", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "orderNo": { "type": "string", "description": "Human-facing order number shown on cards and in chat, e.g. 'D3146P13'" },
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/OrderItem" } },
+          "seller": { "$ref": "#/components/schemas/SellerSummary" },
+          "sellerId": { "type": "string" },
+          "buyer": { "$ref": "#/components/schemas/BuyerSummary", "description": "Shown to the seller as 'Информация о покупателе'." },
+          "buyerId": { "type": "string" },
+          "deliveryMode": { "$ref": "#/components/schemas/DeliveryMode" },
+          "subtotal": { "$ref": "#/components/schemas/Money" },
+          "discount": { "$ref": "#/components/schemas/Money" },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "promoCode": { "type": "string" },
+          "chatId": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "deliverBy": { "type": "string", "format": "date-time", "description": "Manual delivery deadline (createdAt + product deliveryTimeHours)." },
+          "deliveredAt": { "type": "string", "format": "date-time" },
+          "deliveredQuantity": { "type": "integer" },
+          "warrantyEndsAt": { "type": "string", "format": "date-time", "description": "Runs from deliveredAt for the product's warrantyHours. The card shows 'Гарантия: Действует' while in the future." },
+          "deliveredFiles": { "type": "array", "items": { "$ref": "#/components/schemas/DeliveredFile" } },
+          "cancelReason": { "type": "string" },
+          "disputeReason": { "type": "string" },
+          "refund": { "$ref": "#/components/schemas/OrderRefund" },
+          "timeline": { "type": "array", "items": { "$ref": "#/components/schemas/OrderEvent" } }
+        }
+      },
+      "DeliverOrderRequest": {
+        "type": "object",
+        "required": ["quantity"],
+        "properties": {
+          "quantity": { "type": "integer", "minimum": 1, "description": "Units handed over, capped at the ordered quantity." },
+          "uploadIds": { "type": "array", "description": "Uploaded goods files (.txt, .zip, .rar).", "items": { "type": "string" } },
+          "lines": { "type": "array", "description": "Goods handed over as text lines instead of files.", "items": { "type": "string" } }
+        }
+      },
+      "CancelOrderRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": { "reason": { "type": "string", "description": "'Введите причину отмены заказа' — shown to the buyer." } }
+      },
+      "RefundOrderRequest": {
+        "type": "object",
+        "properties": {
+          "amount": { "type": "number", "description": "Partial refund amount. Ignored when `full` is true." },
+          "full": { "type": "boolean", "default": false, "description": "'Полный возврат средств' — refunds the whole order total." }
+        }
+      },
+      "DisputeOrderRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": { "reason": { "type": "string" } }
+      },
+      "OrderEvent": {
+        "type": "object",
+        "required": ["status", "at"],
+        "properties": {
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "at": { "type": "string", "format": "date-time" },
+          "note": { "type": "string" }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "properties": {
+          "promoCode": { "type": "string" },
+          "paymentMethod": { "type": "string", "enum": ["balance", "card", "crypto"], "default": "balance" },
+          "productId": { "type": "string", "description": "Direct buy-now: when set, the order is created for this single product instead of the current cart." },
+          "quantity": { "type": "integer", "minimum": 1, "default": 1, "description": "Quantity for a direct buy-now order (ignored for cart checkout)." }
+        }
+      },
+      "ChatKind": { "type": "string", "enum": ["seller", "support", "dispute"] },
+      "ChatSummary": {
+        "type": "object",
+        "required": ["id", "kind", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/ChatKind" },
+          "title": { "type": "string" },
+          "avatarUrl": { "type": "string" },
+          "lastMessage": { "type": "string" },
+          "unread": { "type": "integer" },
+          "orderNo": { "type": "string", "description": "Related order number shown in the chat header" },
+          "orderId": { "type": "string", "description": "Related order; lets the dispute chat open the order card and the refund modal." },
+          "online": { "type": "boolean" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ChatMessageAuthor": {
+        "type": "string",
+        "description": "Perspective-relative: the server projects the viewer's own messages to `me`, so a buyer sees the seller's messages as `seller` and a seller sees the buyer's as `buyer`.",
+        "enum": ["me", "buyer", "seller", "support", "system"]
+      },
+      "ChatMessage": {
+        "type": "object",
+        "required": ["id", "author", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "chatId": { "type": "string" },
+          "author": { "$ref": "#/components/schemas/ChatMessageAuthor" },
+          "text": { "type": "string" },
+          "imageUrl": { "type": "string" },
+          "productPayload": { "type": "string", "description": "Delivered goods (seller hands over the account here)" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SendMessage": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string" },
+          "imageUploadId": { "type": "string" }
+        }
+      },
+      "Upload": {
+        "type": "object",
+        "required": ["id", "url"],
+        "properties": {
+          "id": { "type": "string" },
+          "url": { "type": "string" },
+          "mimeType": { "type": "string" }
+        }
+      },
+      "NotificationType": { "type": "string", "enum": ["order", "chat", "review", "system", "promo"] },
+      "Notification": {
+        "type": "object",
+        "required": ["id", "type", "title", "read", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/NotificationType" },
+          "title": { "type": "string" },
+          "body": { "type": "string" },
+          "read": { "type": "boolean" },
+          "link": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UpdateProfile": {
+        "type": "object",
+        "properties": {
+          "nickname": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "avatarUploadId": { "type": "string" }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "required": ["page", "pageSize", "total"],
+        "properties": {
+          "page": { "type": "integer" },
+          "pageSize": { "type": "integer" },
+          "total": { "type": "integer" },
+          "totalPages": { "type": "integer" }
+        }
+      },
+      "FavoriteIds": {
+        "type": "object",
+        "required": ["ids"],
+        "properties": {
+          "ids": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "TransactionType": {
+        "type": "string",
+        "description": "Buyer: topup, purchase, promo, refund. Seller: sale (order completed), promotion (paid feature bought), payout (funds withdrawn).",
+        "enum": ["topup", "purchase", "promo", "refund", "sale", "promotion", "payout"]
+      },
+      "Transaction": {
+        "type": "object",
+        "required": ["id", "type", "amount", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/TransactionType" },
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "description": { "type": "string" },
+          "balanceAfter": { "$ref": "#/components/schemas/Money" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "BalancePromoResult": {
+        "type": "object",
+        "required": ["valid"],
+        "properties": {
+          "valid": { "type": "boolean" },
+          "message": { "type": "string" },
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "balance": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "SellerProductInput": {
+        "type": "object",
+        "required": ["title", "categoryId", "subcategoryId", "warrantyHours", "sellerPrice", "deliveryMode"],
+        "properties": {
+          "title": { "type": "string", "description": "'Название товара'" },
+          "categoryId": { "type": "string" },
+          "subcategoryId": { "type": "string" },
+          "description": { "type": "string" },
+          "warrantyHours": { "type": "integer", "minimum": 1, "description": "'Гарантия после покупки'. Must be >= the category's minWarrantyHours." },
+          "sellerPrice": { "type": "number", "minimum": 0, "description": "'Ваша цена' per unit. The shop price is derived with the category commission." },
+          "deliveryMode": { "$ref": "#/components/schemas/DeliveryMode" },
+          "deliveryTimeHours": { "type": "integer", "minimum": 1, "description": "'Время доставки товара' — required for manual delivery, must be <= the category's maxDeliveryHours." },
+          "quantity": { "type": "integer", "minimum": 1, "description": "'Количество товара для продажи' — manual delivery only; auto stock comes from uploads." }
+        }
+      },
+      "StockItemType": { "type": "string", "enum": ["line", "file"] },
+      "StockItem": {
+        "type": "object",
+        "required": ["id", "type", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/StockItemType" },
+          "content": { "type": "string", "description": "Line goods: one sellable unit of text ('Содержимое строки')." },
+          "fileName": { "type": "string", "description": "File goods: e.g. 'Архив.rar'" },
+          "url": { "type": "string" },
+          "sizeBytes": { "type": "integer" },
+          "sold": { "type": "boolean", "default": false },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "StockPage": {
+        "type": "object",
+        "required": ["items", "pagination"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/StockItem" } },
+          "pagination": { "$ref": "#/components/schemas/Pagination" }
+        }
+      },
+      "StockUploadRequest": {
+        "type": "object",
+        "required": ["mode"],
+        "description": "The three upload modes of the seller's stock modal.",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "lines 'Загрузить товар строками' — each line is one unit. files 'Загрузить товар через файл(ы)' — each file is one unit. text_file 'Загрузить товар через текстовый файл' — each line of the file is one unit.",
+            "enum": ["lines", "files", "text_file"]
+          },
+          "lines": { "type": "array", "items": { "type": "string" } },
+          "uploadIds": { "type": "array", "items": { "type": "string" } },
+          "textFileUploadId": { "type": "string" }
+        }
+      },
+      "StockExportRequest": {
+        "type": "object",
+        "required": ["ids"],
+        "properties": {
+          "ids": { "type": "array", "items": { "type": "string" } },
+          "deleteAfter": { "type": "boolean", "default": false, "description": "'Выгрузить файл(ы) с удалением из магазина' when true, 'без удаления' when false." }
+        }
+      },
+      "StockExportResult": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/StockItem" } },
+          "deleted": { "type": "boolean" }
+        }
+      },
+      "PromotionKind": {
+        "type": "string",
+        "description": "highlight 'Выделение товара цветом на главной' | top 'Поднятие товара в ТОП на главной' | category_top 'Поднятие в ТОП категории' | badge 'Значок Рекомендуем'",
+        "enum": ["highlight", "top", "category_top", "badge"]
+      },
+      "PromotionStatus": {
+        "type": "string",
+        "description": "expiring_soon 'Скоро истекает' — fewer than 7 days left.",
+        "enum": ["active", "expiring_soon", "expired"]
+      },
+      "PromotionPrice": {
+        "type": "object",
+        "required": ["days", "price"],
+        "properties": {
+          "days": { "type": "integer", "enum": [7, 14, 30] },
+          "price": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "PromotionOffer": {
+        "type": "object",
+        "required": ["kind", "title", "prices"],
+        "properties": {
+          "kind": { "$ref": "#/components/schemas/PromotionKind" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "iconUrl": { "type": "string" },
+          "prices": { "type": "array", "items": { "$ref": "#/components/schemas/PromotionPrice" } }
+        }
+      },
+      "ActivePromotion": {
+        "type": "object",
+        "required": ["id", "kind", "productId", "expiresAt", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/PromotionKind" },
+          "title": { "type": "string" },
+          "productId": { "type": "string" },
+          "productTitle": { "type": "string" },
+          "productIconUrl": { "type": "string" },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "status": { "$ref": "#/components/schemas/PromotionStatus" }
+        }
+      },
+      "PurchasePromotionRequest": {
+        "type": "object",
+        "required": ["productId", "kind", "days"],
+        "properties": {
+          "productId": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/PromotionKind" },
+          "days": { "type": "integer", "enum": [7, 14, 30] }
+        }
+      },
+      "ExtendPromotionRequest": {
+        "type": "object",
+        "required": ["days"],
+        "properties": { "days": { "type": "integer", "enum": [7, 14, 30] } }
+      },
+      "PayoutMethodType": { "type": "string", "enum": ["card", "crypto", "wallet"] },
+      "PayoutMethod": {
+        "type": "object",
+        "required": ["id", "type", "label", "details"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/PayoutMethodType" },
+          "label": { "type": "string", "description": "e.g. 'Банковская карта'" },
+          "details": { "type": "string", "description": "Masked destination, e.g. '**** **** **** 4242'" },
+          "isDefault": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PayoutMethodInput": {
+        "type": "object",
+        "required": ["type", "details"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/PayoutMethodType" },
+          "label": { "type": "string" },
+          "details": { "type": "string" },
+          "isDefault": { "type": "boolean" }
+        }
+      },
+      "PayoutStatus": {
+        "type": "string",
+        "description": "paid 'Выплачено' #22B242 | processing 'В обработке' #FFC700 | rejected 'Отклонено' #FF3A3A",
+        "enum": ["paid", "processing", "rejected"]
+      },
+      "PayoutRequest": {
+        "type": "object",
+        "required": ["id", "amount", "status", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "description": "'ID платежа', e.g. 'D3146P13'" },
+          "methodId": { "type": "string" },
+          "methodLabel": { "type": "string", "description": "'Платежный метод', e.g. 'Банковская карта'" },
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "status": { "$ref": "#/components/schemas/PayoutStatus" },
+          "createdAt": { "type": "string", "format": "date-time", "description": "'Дата создания заявки'" },
+          "paidAt": { "type": "string", "format": "date-time", "description": "'Дата выплаты'; absent while processing/rejected." },
+          "rejectionReason": { "type": "string", "description": "Shown behind the '?' control on rejected rows." }
+        }
+      },
+      "CreatePayoutRequest": {
+        "type": "object",
+        "required": ["methodId", "amount"],
+        "properties": {
+          "methodId": { "type": "string" },
+          "amount": { "type": "number", "minimum": 1 }
+        }
+      },
+      "ApiKey": {
+        "type": "object",
+        "required": ["id", "label", "token", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "token": { "type": "string", "description": "Masked except right after creation." },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "lastUsedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CreateApiKeyRequest": {
+        "type": "object",
+        "required": ["label"],
+        "properties": { "label": { "type": "string" } }
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": { "reason": { "type": "string", "description": "Free-text reason shown to the affected seller ('Причина отказа' / 'причину удаления')." } }
+      },
+      "ModerateUserRequest": {
+        "type": "object",
+        "required": ["reason", "days"],
+        "properties": {
+          "reason": { "type": "string", "description": "'Напишите причину предупреждения' / 'причину блокировки'." },
+          "days": { "type": "integer", "minimum": 1, "description": "'Период предупреждения' / 'Период блокировки' in days." }
+        }
+      },
+      "SellerPrivilege": {
+        "type": "string",
+        "description": "Paid privilege tier ('Платные привилегии'): none 'Нет' | vip 'VIP' | premium 'Премиум' | god 'Бог'.",
+        "enum": ["none", "vip", "premium", "god"]
+      },
+      "AdminSellerListItem": {
+        "type": "object",
+        "required": ["id", "nickname", "rating"],
+        "properties": {
+          "id": { "type": "string" },
+          "nickname": { "type": "string" },
+          "avatarUrl": { "type": "string" },
+          "rating": { "type": "number" },
+          "online": { "type": "boolean" },
+          "lastSeenAt": { "type": "string", "format": "date-time", "description": "Renders as 'Был в сети 12.05.2024 в 18:12' when offline." },
+          "blocked": { "type": "boolean", "default": false }
+        }
+      },
+      "AdminSellerDetail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/AdminSellerListItem" },
+          {
+            "type": "object",
+            "properties": {
+              "balance": { "$ref": "#/components/schemas/Money" },
+              "hold": { "$ref": "#/components/schemas/Money", "description": "Funds held in escrow by unfinished orders." },
+              "privilege": { "$ref": "#/components/schemas/SellerPrivilege" },
+              "holdDays": { "type": "integer", "description": "'Холд на вывод средств' — days a payout is held before it can be withdrawn." },
+              "productCount": { "type": "integer" },
+              "warnings": { "$ref": "#/components/schemas/Warnings" }
+            }
+          }
+        ]
+      },
+      "AdminSellerUpdate": {
+        "type": "object",
+        "description": "Every field optional — only what the admin edited is sent.",
+        "properties": {
+          "balance": { "type": "number", "description": "New available balance amount." },
+          "privilege": { "$ref": "#/components/schemas/SellerPrivilege" },
+          "holdDays": { "type": "integer", "minimum": 0 },
+          "rating": { "type": "number", "minimum": 0, "maximum": 5 }
+        }
+      },
+      "AdminModerationItem": {
+        "type": "object",
+        "required": ["id", "title", "price", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "description": "Product id; opens the moderation modal." },
+          "displayId": { "type": "string", "description": "Short code shown in the ID column, e.g. '1234D3'." },
+          "title": { "type": "string" },
+          "iconUrl": { "type": "string" },
+          "sellerId": { "type": "string" },
+          "sellerName": { "type": "string" },
+          "categoryLabel": { "type": "string", "description": "'Facebook | Аккаунты' — resolved category / subcategory titles." },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AdminModerationPage": {
+        "type": "object",
+        "required": ["items", "pagination"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/AdminModerationItem" } },
+          "pagination": { "$ref": "#/components/schemas/Pagination" }
+        }
+      }
+    }
+  }
+}
