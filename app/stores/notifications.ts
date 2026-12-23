@@ -29,6 +29,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     try {
       await useApi().post(`/notifications/${id}/read`)
     } catch {
+      // Keep the optimistic read state if the request fails.
     }
   }
 
