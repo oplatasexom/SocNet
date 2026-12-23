@@ -78,11 +78,12 @@ jobs:
         with:
           node-version: 22
 
-      # `npm install`, not `npm ci`: the lock file is generated on Windows and trips
-      # npm's optional-dependency bug (npm/cli#4828) on Linux — same reason as in
-      # the Dockerfile.
+      # Match the Docker build: the Windows lockfile omits Linux native bindings
+      # (npm/cli#4828). Generate a fresh lockfile on the clean Linux runner.
       - name: Install dependencies
-        run: npm install
+        run: |
+          rm package-lock.json
+          npm install
 
       - name: Generated API types are up to date
         run: |
