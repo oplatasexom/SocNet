@@ -65,7 +65,9 @@ jobs:
         run: |
           uv run alembic upgrade head
           uv run python -m socnet.seeds
-          uv run uvicorn socnet.main:app --port 8000 &
+          .venv/bin/uvicorn socnet.main:app --port 8000 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" || true' EXIT
           timeout 30 sh -c 'until curl -fs http://127.0.0.1:8000/health/ready > /dev/null; do sleep 1; done'
           uv run python scripts/contract_fuzz.py http://127.0.0.1:8000
 
@@ -78,11 +80,12 @@ jobs:
         with:
           node-version: 22
 
-      # `npm install`, not `npm ci`: the lock file is generated on Windows and trips
-      # npm's optional-dependency bug (npm/cli#4828) on Linux — same reason as in
-      # the Dockerfile.
+      # Match the Docker build: the Windows lockfile omits Linux native bindings
+      # (npm/cli#4828). Generate a fresh lockfile on the clean Linux runner.
       - name: Install dependencies
-        run: npm install
+        run: |
+          rm package-lock.json
+          npm install
 
       - name: Generated API types are up to date
         run: |

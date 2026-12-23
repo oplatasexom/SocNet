@@ -21,7 +21,7 @@ def main() -> int:
     if not operation_ids:
         print("No operations discovered in the application.", file=sys.stderr)
         return 1
-    
+
     executable = shutil.which("schemathesis", path=str(Path(sys.executable).parent))
     executable = executable or shutil.which("schemathesis")
     if executable is None:
@@ -31,7 +31,8 @@ def main() -> int:
     for operation_id in operation_ids:
         command += ["--include-operation-id", operation_id]
     print("Fuzzing:", ", ".join(operation_ids), flush=True)
-    return subprocess.run(command, check=False).returncode
+    # The executable is resolved locally, and arguments are passed without a shell.
+    return subprocess.run(command, check=False).returncode  # noqa: S603
 
 
 if __name__ == "__main__":
