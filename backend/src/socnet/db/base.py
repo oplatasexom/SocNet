@@ -18,6 +18,7 @@ NAMING_CONVENTION = {
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
+
 Money = Annotated[Decimal, mapped_column(Numeric(14, 2))]
 Percent = Annotated[Decimal, mapped_column(Numeric(5, 2))]
 Timestamp = Annotated[datetime, mapped_column(DateTime(timezone=True))]
