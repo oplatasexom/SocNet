@@ -36,7 +36,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         root_path=settings.root_path,
         lifespan=lifespan,
-
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None,
         openapi_url=None if settings.is_production else "/openapi.json",
